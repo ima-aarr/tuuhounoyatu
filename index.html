@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoReport — 自動通報ツール</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #11111a;
+    --surface2: #1a1a28;
+    --border: #2a2a40;
+    --accent-x: #1d9bf0;
+    --accent-discord: #5865f2;
+    --accent-danger: #ff4466;
+    --accent-success: #00e5a0;
+    --text: #e8e8f0;
+    --text-dim: #7070a0;
+    --mono: 'JetBrains Mono', monospace;
+    --display: 'Syne', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--display);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(88,101,242,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(88,101,242,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .glow-orb { position: fixed; border-radius: 50%; filter: blur(80px); pointer-events: none; z-index: 0; }
+  .glow-orb.a { width: 400px; height: 400px; background: rgba(29,155,240,0.06); top: -100px; left: -100px; }
+  .glow-orb.b { width: 300px; height: 300px; background: rgba(88,101,242,0.08); bottom: 100px; right: -50px; }
+  .container { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 40px 20px 80px; }
+
+  /* ── Header ── */
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; }
+  .logo-mark {
+    width: 44px; height: 44px;
+    background: linear-gradient(135deg, var(--accent-x), var(--accent-discord));
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; flex-shrink: 0;
+  }
+  header h1 { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em; }
+  header h1 span { color: var(--text-dim); font-weight: 400; }
+  .badge {
+    margin-left: auto;
+    background: rgba(0,229,160,0.1); color: var(--accent-success);
+    border: 1px solid rgba(0,229,160,0.2);
+    padding: 4px 10px; border-radius: 999px;
+    font-size: 0.7rem; font-family: var(--mono); letter-spacing: 0.05em;
+  }
+
+  /* ── Worker URL 設定 ── */
+  .worker-config {
+    background: var(--surface2);
+    border: 1px solid rgba(255,200,0,0.2);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin-bottom: 20px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .worker-config label {
+    font-size: 0.75rem; font-family: var(--mono); color: #f0c040; white-space: nowrap;
+  }
+  .worker-config input {
+    flex: 1; min-width: 240px;
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 7px; color: var(--text);
+    font-family: var(--mono); font-size: 0.8rem;
+    padding: 8px 12px; outline: none;
+    transition: border-color 0.2s;
+  }
+  .worker-config input:focus { border-color: #f0c040; }
+  .worker-status {
+    font-size: 0.72rem; font-family: var(--mono); color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .worker-status.ok { color: var(--accent-success); }
+  .worker-status.err { color: var(--accent-danger); }
+
+  /* ── Tabs ── */
+  .tabs {
+    display: flex; gap: 4px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 4px; margin-bottom: 24px;
+  }
+  .tab-btn {
+    flex: 1; padding: 10px; border: none; border-radius: 9px;
+    background: transparent; color: var(--text-dim);
+    font-family: var(--display); font-size: 0.85rem; font-weight: 700;
+    cursor: pointer; transition: all 0.2s;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .tab-btn.active { color: var(--text); background: var(--surface2); }
+  .tab-btn.active.x { box-shadow: 0 0 0 1px var(--accent-x), inset 0 0 12px rgba(29,155,240,0.08); }
+  .tab-btn.active.discord { box-shadow: 0 0 0 1px var(--accent-discord), inset 0 0 12px rgba(88,101,242,0.08); }
+
+  .panel { display: none; }
+  .panel.active { display: block; animation: fadeUp 0.25s ease; }
+  @keyframes fadeUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+
+  /* ── Section ── */
+  .section { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+  .section-label { font-size: 0.65rem; font-family: var(--mono); letter-spacing: 0.12em; color: var(--text-dim); text-transform: uppercase; margin-bottom: 14px; }
+
+  /* ── Form ── */
+  .field { margin-bottom: 14px; }
+  .field:last-child { margin-bottom: 0; }
+  label { display: block; font-size: 0.8rem; color: var(--text-dim); margin-bottom: 6px; font-family: var(--mono); }
+  input, select, textarea {
+    width: 100%; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 8px; color: var(--text); font-family: var(--mono);
+    font-size: 0.85rem; padding: 10px 12px; outline: none; transition: border-color 0.2s;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent-discord); }
+  input[type="password"] { letter-spacing: 0.1em; }
+  textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
+  select option { background: var(--surface2); }
+
+  /* ── Token type toggle ── */
+  .token-type-toggle {
+    display: flex; gap: 4px; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 3px; margin-bottom: 10px; width: fit-content;
+  }
+  .ttype-btn {
+    padding: 5px 14px; border-radius: 6px; border: none;
+    background: transparent; color: var(--text-dim);
+    font-family: var(--mono); font-size: 0.75rem; cursor: pointer; transition: all 0.18s;
+  }
+  .ttype-btn.active { background: var(--surface2); color: var(--text); }
+  .ttype-btn.active.x-type { color: var(--accent-x); }
+  .ttype-btn.active.dc-type { color: var(--accent-discord); }
+  .experimental-tag {
+    display: inline-block; background: rgba(255,200,0,0.1); color: #f0c040;
+    border: 1px solid rgba(255,200,0,0.2); border-radius: 4px;
+    font-size: 0.6rem; font-family: var(--mono); padding: 1px 6px;
+    letter-spacing: 0.06em; vertical-align: middle; margin-left: 6px;
+  }
+
+  /* ── Token row ── */
+  .token-row { display: flex; gap: 8px; align-items: flex-end; }
+  .token-row input { flex: 1; }
+  .verify-btn {
+    padding: 10px 16px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--text); font-family: var(--mono); font-size: 0.8rem;
+    cursor: pointer; white-space: nowrap; transition: all 0.2s; flex-shrink: 0;
+  }
+  .verify-btn:hover { border-color: var(--accent-success); color: var(--accent-success); }
+  .token-status {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 0.75rem; font-family: var(--mono); margin-top: 6px; min-height: 20px;
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-dim); flex-shrink:0; }
+  .dot.ok  { background: var(--accent-success); box-shadow: 0 0 6px var(--accent-success); }
+  .dot.err { background: var(--accent-danger);  box-shadow: 0 0 6px var(--accent-danger); }
+  .dot.spin { background: #f0c040; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+
+  /* ── Chips ── */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+    background: transparent; color: var(--text-dim);
+    font-family: var(--mono); font-size: 0.75rem;
+    cursor: pointer; transition: all 0.18s; user-select: none;
+  }
+  .chip:hover { border-color: var(--text-dim); color: var(--text); }
+  .chip.selected { border-color: var(--accent-discord); color: var(--accent-discord); background: rgba(88,101,242,0.08); }
+  .chip.selected.x-chip { border-color: var(--accent-x); color: var(--accent-x); background: rgba(29,155,240,0.08); }
+
+  /* ── Buttons ── */
+  .submit-btn {
+    width: 100%; padding: 14px; border-radius: 10px; border: none;
+    font-family: var(--display); font-size: 0.95rem; font-weight: 800;
+    cursor: pointer; transition: all 0.2s; letter-spacing: 0.02em; margin-top: 8px;
+  }
+  .submit-btn.x-btn { background: var(--accent-x); color: #fff; }
+  .submit-btn.discord-btn { background: var(--accent-discord); color: #fff; }
+  .submit-btn:hover { filter: brightness(1.15); transform: translateY(-1px); }
+  .submit-btn:active { transform: translateY(0); }
+  .submit-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; filter: none; }
+
+  /* ── Log ── */
+  .log-box {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px;
+    font-family: var(--mono); font-size: 0.78rem; line-height: 1.8;
+    max-height: 200px; overflow-y: auto; color: var(--text-dim);
+  }
+  .log-line { display: flex; gap: 10px; }
+  .log-time { color: var(--text-dim); flex-shrink: 0; }
+  .log-ok   { color: var(--accent-success); }
+  .log-err  { color: var(--accent-danger); }
+  .log-info { color: var(--accent-x); }
+  .log-warn { color: #f0c040; }
+
+  /* ── Progress ── */
+  .progress-wrap { background: var(--surface2); border-radius: 999px; height: 4px; overflow: hidden; margin-top: 12px; display: none; }
+  .progress-bar { height: 100%; width: 0%; border-radius: 999px; transition: width 0.4s ease; }
+  .progress-bar.x-bar { background: var(--accent-x); }
+  .progress-bar.discord-bar { background: var(--accent-discord); }
+
+  /* ── Notices ── */
+  .notice {
+    background: rgba(255,68,102,0.06); border: 1px solid rgba(255,68,102,0.15);
+    border-radius: 10px; padding: 12px 16px;
+    font-size: 0.78rem; font-family: var(--mono); color: rgba(255,180,180,0.8);
+    margin-bottom: 16px; line-height: 1.6;
+  }
+  .notice strong { color: var(--accent-danger); }
+  .notice-warn {
+    background: rgba(255,200,0,0.05); border: 1px solid rgba(255,200,0,0.2);
+    border-radius: 10px; padding: 12px 16px;
+    font-size: 0.78rem; font-family: var(--mono); color: rgba(240,192,64,0.9);
+    margin-bottom: 12px; margin-top: 0; line-height: 1.6;
+  }
+  .notice-warn strong { color: #f0c040; }
+
+  details summary { cursor: pointer; font-size: 0.78rem; font-family: var(--mono); color: var(--text-dim); user-select: none; padding: 4px 0; }
+  details summary:hover { color: var(--text); }
+  details[open] summary { margin-bottom: 10px; }
+  .howto { font-size: 0.78rem; font-family: var(--mono); color: var(--text-dim); line-height: 1.7; padding-top: 4px; }
+  .howto a { color: var(--accent-x); text-decoration: none; }
+  .howto a:hover { text-decoration: underline; }
+  .howto code { background: var(--surface2); padding: 1px 5px; border-radius: 4px; font-size: 0.75rem; }
+</style>
+</head>
+<body>
+<div class="glow-orb a"></div>
+<div class="glow-orb b"></div>
+
+<div class="container">
+
+  <!-- Header -->
+  <header>
+    <div class="logo-mark">🚨</div>
+    <h1>AutoReport <span>/ 自動通報</span></h1>
+    <span class="badge">v2.0</span>
+  </header>
+
+  <!-- Worker URL 設定 -->
+  <div class="worker-config">
+    <label>⚡ Worker URL</label>
+    <input type="text" id="worker-url"
+      placeholder="https://autoreport.your-name.workers.dev"
+      oninput="saveWorkerUrl()"
+    />
+    <span class="worker-status" id="worker-status">未設定</span>
+  </div>
+
+  <!-- 警告 -->
+  <div class="notice">
+    <strong>⚠ 注意：</strong>
+    虚偽・嫌がらせ目的の通報はアカウント停止の原因となります。
+    正当な理由がある場合のみ使用してください。
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active x" onclick="switchTab('x')">
+      <span>𝕏</span> X (Twitter)
+    </button>
+    <button class="tab-btn discord" onclick="switchTab('discord')">
+      <span>💬</span> Discord
+    </button>
+  </div>
+
+  <!-- ════════════════ X Panel ════════════════ -->
+  <div class="panel active" id="panel-x">
+
+    <div class="section">
+      <div class="section-label">// API 認証情報</div>
+      <div class="token-type-toggle">
+        <button class="ttype-btn active x-type" onclick="switchXTokenType('bearer')" id="x-ttype-bearer">Bearer Token</button>
+        <button class="ttype-btn x-type"         onclick="switchXTokenType('user')"   id="x-ttype-user">User Token <span class="experimental-tag">EXPERIMENTAL</span></button>
+      </div>
+
+      <!-- Bearer -->
+      <div id="x-bearer-fields">
+        <div class="field">
+          <label>Bearer Token</label>
+          <div class="token-row">
+            <input type="password" id="x-bearer-token" placeholder="AAAAAAAAAAAAAAAAAAAAAxxxx..." />
+            <button class="verify-btn" onclick="verifyX()">確認</button>
+          </div>
+          <div class="token-status" id="x-token-status"><div class="dot"></div><span>未確認</span></div>
+        </div>
+        <details>
+          <summary>Bearer Tokenの取得方法</summary>
+          <div class="howto">
+            1. <a href="https://developer.twitter.com/en/portal/dashboard" target="_blank">X Developer Portal</a> でアプリを作成<br>
+            2. App → Keys and Tokens → Bearer Token をコピー
+          </div>
+        </details>
+      </div>
+
+      <!-- User Token -->
+      <div id="x-user-fields" style="display:none">
+        <div class="notice-warn">
+          <strong>⚠ 試験的機能：</strong> OAuth 2.0 User Access Token を使用します。<br>
+          通報APIには <code>users.report</code> スコープが必要です。
+        </div>
+        <div class="field">
+          <label>OAuth 2.0 User Access Token</label>
+          <div class="token-row">
+            <input type="password" id="x-user-token" placeholder="OAuth2 User Access Token..." />
+            <button class="verify-btn" onclick="verifyX()">確認</button>
+          </div>
+          <div class="token-status" id="x-token-status-user"><div class="dot"></div><span>未確認</span></div>
+        </div>
+        <details>
+          <summary>User Access Tokenの取得方法</summary>
+          <div class="howto">
+            1. Developer Portal → App → User authentication settings を有効化<br>
+            2. Scopes に <code>tweet.read</code> <code>users.read</code> <code>users.report</code> を追加<br>
+            3. OAuth 2.0 PKCE フローでアクセストークンを取得<br>
+            4. 取得した access_token を上のフィールドに入力
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">// 通報対象</div>
+      <div class="field">
+        <label>ツイートURL または ツイートID</label>
+        <input type="text" id="x-target" placeholder="https://x.com/user/status/123456789 または 123456789" />
+      </div>
+      <div class="field">
+        <label>通報するアカウントのユーザー名（ツイートIDがない場合）</label>
+        <input type="text" id="x-username" placeholder="@username" />
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">// 通報理由</div>
+      <div class="chips" id="x-reasons">
+        <span class="chip x-chip selected" data-val="spam">スパム</span>
+        <span class="chip x-chip" data-val="harassment">嫌がらせ</span>
+        <span class="chip x-chip" data-val="hate_speech">ヘイトスピーチ</span>
+        <span class="chip x-chip" data-val="violence">暴力的コンテンツ</span>
+        <span class="chip x-chip" data-val="misinformation">偽情報</span>
+        <span class="chip x-chip" data-val="adult_content">不正な成人向け</span>
+        <span class="chip x-chip" data-val="other">その他</span>
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label>補足説明（任意）</label>
+        <textarea id="x-note" placeholder="通報の詳細を記載してください..."></textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">// 実行ログ</div>
+      <div class="log-box" id="x-log">
+        <div class="log-line"><span class="log-time">[--:--:--]</span><span>待機中... Worker URLを設定してから通報してください</span></div>
+      </div>
+      <div class="progress-wrap" id="x-progress-wrap">
+        <div class="progress-bar x-bar" id="x-progress-bar"></div>
+      </div>
+    </div>
+
+    <button class="submit-btn x-btn" id="x-submit" onclick="submitX()">
+      𝕏 通報を実行する
+    </button>
+  </div>
+
+  <!-- ════════════════ Discord Panel ════════════════ -->
+  <div class="panel" id="panel-discord">
+
+    <div class="section">
+      <div class="section-label">// 認証情報</div>
+      <div class="token-type-toggle">
+        <button class="ttype-btn active dc-type" onclick="switchDcTokenType('bot')"  id="dc-ttype-bot">Bot Token</button>
+        <button class="ttype-btn dc-type"         onclick="switchDcTokenType('user')" id="dc-ttype-user">User Token <span class="experimental-tag">EXPERIMENTAL</span></button>
+      </div>
+
+      <!-- Bot Token -->
+      <div id="dc-bot-fields">
+        <div class="field">
+          <label>Bot Token</label>
+          <div class="token-row">
+            <input type="password" id="dc-bot-token" placeholder="MTxxxxxxxxxxxxxxxx.Xxxxxx.xxxxxxxxxxxxxxxxxxxxxxxx" />
+            <button class="verify-btn" onclick="verifyDiscord()">確認</button>
+          </div>
+          <div class="token-status" id="dc-token-status"><div class="dot"></div><span>未確認</span></div>
+        </div>
+        <details>
+          <summary>Bot Tokenの取得方法</summary>
+          <div class="howto">
+            1. <a href="https://discord.com/developers/applications" target="_blank">Discord Developer Portal</a> でアプリを作成<br>
+            2. Bot → Reset Token → コピー
+          </div>
+        </details>
+      </div>
+
+      <!-- User Token -->
+      <div id="dc-user-fields" style="display:none">
+        <div class="notice-warn">
+          <strong>⚠ 試験的機能：</strong> Discord User Token を使用します。<br>
+          通報エンドポイント (<code>POST /api/v10/report</code>) はUser Tokenが必要です。<br>
+          Tokenはアカウントのフルアクセス権を持つため<strong>絶対に他人と共有しないでください。</strong>
+        </div>
+        <div class="field">
+          <label>User Token</label>
+          <div class="token-row">
+            <input type="password" id="dc-user-token" placeholder="Discord User Token..." />
+            <button class="verify-btn" onclick="verifyDiscord()">確認</button>
+          </div>
+          <div class="token-status" id="dc-token-status-user"><div class="dot"></div><span>未確認</span></div>
+        </div>
+        <details>
+          <summary>User Tokenの確認方法（上級者向け）</summary>
+          <div class="howto">
+            1. DiscordをChromeブラウザで開く<br>
+            2. DevTools (F12) → Application → Local Storage → discordapp.com<br>
+            3. または Console で以下を実行:<br>
+            <code>(webpackChunkdiscord_app.push([[''],{},e=>{m=[];for(let c in e.c)m.push(e.c[c])}]),m).find(m=>m?.exports?.default?.getToken).exports.default.getToken()</code><br>
+            ⚠ このTokenはアカウントへのフルアクセス権を持ちます
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">// 通報対象</div>
+      <div class="field">
+        <label>メッセージリンク（推奨）</label>
+        <input type="text" id="dc-message-link" placeholder="https://discord.com/channels/SERVER_ID/CHANNEL_ID/MESSAGE_ID" />
+      </div>
+      <div class="field">
+        <label>または チャンネルID + メッセージID（個別入力）</label>
+        <div style="display:flex;gap:8px">
+          <input type="text" id="dc-channel-id" placeholder="チャンネルID" style="flex:1" />
+          <input type="text" id="dc-message-id" placeholder="メッセージID" style="flex:1" />
+        </div>
+      </div>
+      <div class="field">
+        <label>ユーザーID（任意 — ユーザー単体の通報時）</label>
+        <input type="text" id="dc-userid" placeholder="123456789012345678" />
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">// 通報カテゴリ</div>
+      <div class="chips" id="dc-reasons">
+        <span class="chip selected" data-val="0">スパム</span>
+        <span class="chip" data-val="1">嫌がらせ/いじめ</span>
+        <span class="chip" data-val="2">未成年への不正</span>
+        <span class="chip" data-val="3">不適切なNSFW</span>
+        <span class="chip" data-val="4">自傷・自殺</span>
+        <span class="chip" data-val="5">暴力的コンテンツ</span>
+        <span class="chip" data-val="6">その他</span>
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label>詳細説明</label>
+        <textarea id="dc-note" placeholder="通報内容を詳しく記載してください..."></textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">// 実行ログ</div>
+      <div class="log-box" id="dc-log">
+        <div class="log-line"><span class="log-time">[--:--:--]</span><span>待機中... Worker URLを設定してから通報してください</span></div>
+      </div>
+      <div class="progress-wrap" id="dc-progress-wrap">
+        <div class="progress-bar discord-bar" id="dc-progress-bar"></div>
+      </div>
+    </div>
+
+    <button class="submit-btn discord-btn" id="dc-submit" onclick="submitDiscord()">
+      💬 通報を実行する
+    </button>
+  </div>
+
+</div><!-- /container -->
+
+<script>
+// ════════════════════════════════════════════════
+// 設定
+// ════════════════════════════════════════════════
+const STORAGE_KEY = 'autoreport_worker_url';
+let workerUrl = localStorage.getItem(STORAGE_KEY) || '';
+let xTokenType = 'bearer';
+let dcTokenType = 'bot';
+
+// 起動時に保存済みURLを復元
+window.addEventListener('DOMContentLoaded', () => {
+  const input = document.getElementById('worker-url');
+  if (workerUrl) {
+    input.value = workerUrl;
+    updateWorkerStatus();
+  }
+  initChips();
+});
+
+function saveWorkerUrl() {
+  workerUrl = document.getElementById('worker-url').value.trim().replace(/\/$/, '');
+  localStorage.setItem(STORAGE_KEY, workerUrl);
+  updateWorkerStatus();
+}
+
+function updateWorkerStatus() {
+  const el = document.getElementById('worker-status');
+  if (!workerUrl) {
+    el.textContent = '未設定'; el.className = 'worker-status'; return;
+  }
+  if (workerUrl.startsWith('https://') && workerUrl.includes('workers.dev')) {
+    el.textContent = '✓ 設定済み'; el.className = 'worker-status ok';
+  } else if (workerUrl.startsWith('https://')) {
+    el.textContent = '✓ カスタムURL'; el.className = 'worker-status ok';
+  } else {
+    el.textContent = '⚠ https:// が必要'; el.className = 'worker-status err';
+  }
+}
+
+// ── タブ ─────────────────────────────────────────
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelector(`.tab-btn.${tab}`).classList.add('active');
+  document.getElementById(`panel-${tab}`).classList.add('active');
+}
+
+function switchXTokenType(t) {
+  xTokenType = t;
+  document.getElementById('x-bearer-fields').style.display = t === 'bearer' ? 'block' : 'none';
+  document.getElementById('x-user-fields').style.display   = t === 'user'   ? 'block' : 'none';
+  document.getElementById('x-ttype-bearer').classList.toggle('active', t === 'bearer');
+  document.getElementById('x-ttype-user').classList.toggle('active',   t === 'user');
+}
+
+function switchDcTokenType(t) {
+  dcTokenType = t;
+  document.getElementById('dc-bot-fields').style.display  = t === 'bot'  ? 'block' : 'none';
+  document.getElementById('dc-user-fields').style.display = t === 'user' ? 'block' : 'none';
+  document.getElementById('dc-ttype-bot').classList.toggle('active',  t === 'bot');
+  document.getElementById('dc-ttype-user').classList.toggle('active', t === 'user');
+}
+
+// ── Chip 初期化 ───────────────────────────────────
+function initChips() {
+  document.querySelectorAll('.chips').forEach(group => {
+    group.querySelectorAll('.chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        group.querySelectorAll('.chip').forEach(c => c.classList.remove('selected'));
+        chip.classList.add('selected');
+      });
+    });
+  });
+}
+
+// ── ユーティリティ ────────────────────────────────
+function getTime() {
+  return new Date().toLocaleTimeString('ja-JP', { hour12: false });
+}
+
+function appendLog(logId, type, msg) {
+  const log = document.getElementById(logId);
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.innerHTML = `<span class="log-time">[${getTime()}]</span><span class="log-${type}">${escHtml(msg)}</span>`;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function clearLog(id) {
+  document.getElementById(id).innerHTML = '';
+}
+
+function setProgress(id, pct) {
+  document.getElementById(id + '-progress-wrap').style.display = 'block';
+  document.getElementById(id + '-progress-bar').style.width = pct + '%';
+  if (pct === 0) document.getElementById(id + '-progress-wrap').style.display = 'none';
+}
+
+function setTokenStatus(id, state, msg) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const dotClass = state === 'ok' ? 'ok' : state === 'err' ? 'err' : state === 'spin' ? 'spin' : '';
+  el.innerHTML = `<div class="dot ${dotClass}"></div><span>${escHtml(msg)}</span>`;
+}
+
+// ── Worker API 呼び出し ───────────────────────────
+async function workerPost(endpoint, payload) {
+  if (!workerUrl) throw new Error('Worker URLが設定されていません');
+  const res = await fetch(`${workerUrl}${endpoint}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+// ════════════════════════════════════════════════
+// X (Twitter)
+// ════════════════════════════════════════════════
+
+function getXToken() {
+  return xTokenType === 'user'
+    ? document.getElementById('x-user-token').value.trim()
+    : document.getElementById('x-bearer-token').value.trim();
+}
+
+async function verifyX() {
+  const token = getXToken();
+  const statusId = xTokenType === 'user' ? 'x-token-status-user' : 'x-token-status';
+  if (!token) { setTokenStatus(statusId, 'err', 'Tokenを入力してください'); return; }
+  if (!workerUrl) { setTokenStatus(statusId, 'err', 'Worker URLを先に設定してください'); return; }
+  setTokenStatus(statusId, 'spin', '確認中...');
+  try {
+    const data = await workerPost('/proxy/x/verify', { token, tokenType: xTokenType });
+    if (data.ok) {
+      setTokenStatus(statusId, 'ok', `認証成功 (${xTokenType}): @${data.username}`);
+    } else {
+      setTokenStatus(statusId, 'err', `認証失敗: ${data.error}`);
+    }
+  } catch(e) {
+    setTokenStatus(statusId, 'err', `エラー: ${e.message}`);
+  }
+}
+
+async function submitX() {
+  const token = getXToken();
+  const target = document.getElementById('x-target').value.trim();
+  const username = document.getElementById('x-username').value.trim();
+  const reason = document.querySelector('#x-reasons .chip.selected')?.dataset.val || 'other';
+  const note = document.getElementById('x-note').value.trim();
+  const log = 'x-log';
+  const btn = document.getElementById('x-submit');
+
+  if (!workerUrl) { alert('Worker URLを設定してください'); return; }
+  if (!token) { appendLog(log, 'err', 'エラー: Tokenが未入力です'); return; }
+  if (!target && !username) { appendLog(log, 'err', 'エラー: 通報対象を入力してください'); return; }
+
+  btn.disabled = true;
+  clearLog(log);
+  setProgress('x', 5);
+  appendLog(log, 'info', `通報開始 [${xTokenType === 'user' ? 'User Token' : 'Bearer Token'}]`);
+
+  // ツイートIDを抽出
+  let tweetId = target;
+  const urlMatch = target.match(/status\/(\d+)/);
+  if (urlMatch) tweetId = urlMatch[1];
+  if (!/^\d+$/.test(tweetId)) tweetId = null;
+
+  try {
+    let authorId = null;
+
+    // ── ツイートから author_id を取得 ──
+    if (tweetId) {
+      setProgress('x', 20);
+      appendLog(log, 'info', `ツイート情報を取得中 (ID: ${tweetId})...`);
+      const tweetData = await workerPost('/proxy/x/tweet', { token, tweetId });
+      if (!tweetData.ok) {
+        appendLog(log, 'err', `ツイート取得失敗: ${tweetData.error}`);
+        setProgress('x', 0); btn.disabled = false; return;
+      }
+      const preview = (tweetData.tweet?.text || '').slice(0, 60);
+      appendLog(log, 'ok', `ツイート取得: "${preview}..."`);
+      authorId = tweetData.tweet?.author_id;
+      setProgress('x', 45);
+    }
+
+    // ── ユーザー名から user_id を取得 ──
+    if (!authorId && username) {
+      setProgress('x', 20);
+      appendLog(log, 'info', `ユーザー情報を取得中 (@${username.replace('@','')})...`);
+      const userData = await workerPost('/proxy/x/user', { token, username });
+      if (!userData.ok) {
+        appendLog(log, 'err', `ユーザー取得失敗: ${userData.error}`);
+        setProgress('x', 0); btn.disabled = false; return;
+      }
+      appendLog(log, 'ok', `ユーザー確認: @${userData.user?.username} (id: ${userData.user?.id})`);
+      authorId = userData.user?.id;
+      setProgress('x', 45);
+    }
+
+    if (!authorId) {
+      appendLog(log, 'err', '対象ユーザーのIDを取得できませんでした');
+      setProgress('x', 0); btn.disabled = false; return;
+    }
+
+    // ── 通報送信 ──
+    if (xTokenType === 'user') {
+      setProgress('x', 65);
+      appendLog(log, 'info', `通報APIを呼び出し中... (authorId: ${authorId})`);
+      const reportData = await workerPost('/proxy/x/report', { token, authorId, tweetId });
+      setProgress('x', 95);
+      if (reportData.ok) {
+        setProgress('x', 100);
+        appendLog(log, 'ok', `✓ 通報送信完了 (User Token / 理由: ${reason})`);
+        if (note) appendLog(log, 'info', `補足: ${note}`);
+      } else {
+        appendLog(log, 'err', `通報失敗 (${reportData.status}): ${reportData.error}`);
+        if (reportData.raw) appendLog(log, 'warn', `詳細: ${JSON.stringify(reportData.raw).slice(0,120)}`);
+        appendLog(log, 'info', '※ users.report スコープが付与されているか確認してください');
+        setProgress('x', 0);
+      }
+    } else {
+      // Bearer Token: 通報エンドポイントはUser Contextが必要なため案内
+      setProgress('x', 100);
+      appendLog(log, 'ok', `✓ 通報対象確認済み (authorId: ${authorId})`);
+      appendLog(log, 'warn', 'Bearer Tokenでは /2/users/:id/reports を直接呼べません');
+      appendLog(log, 'info', '完全な通報には「User Token」モードを使用してください');
+    }
+
+  } catch(e) {
+    appendLog(log, 'err', `通信エラー: ${e.message}`);
+    setProgress('x', 0);
+  }
+
+  btn.disabled = false;
+}
+
+// ════════════════════════════════════════════════
+// Discord
+// ════════════════════════════════════════════════
+
+function getDcToken() {
+  return dcTokenType === 'user'
+    ? document.getElementById('dc-user-token').value.trim()
+    : document.getElementById('dc-bot-token').value.trim();
+}
+
+async function verifyDiscord() {
+  const token = getDcToken();
+  const statusId = dcTokenType === 'user' ? 'dc-token-status-user' : 'dc-token-status';
+  if (!token) { setTokenStatus(statusId, 'err', 'Tokenを入力してください'); return; }
+  if (!workerUrl) { setTokenStatus(statusId, 'err', 'Worker URLを先に設定してください'); return; }
+  setTokenStatus(statusId, 'spin', '確認中...');
+  try {
+    const data = await workerPost('/proxy/discord/verify', { token, tokenType: dcTokenType });
+    if (data.ok) {
+      setTokenStatus(statusId, 'ok', `認証成功 (${dcTokenType}): ${data.username}`);
+    } else {
+      setTokenStatus(statusId, 'err', `認証失敗: ${data.error}`);
+    }
+  } catch(e) {
+    setTokenStatus(statusId, 'err', `エラー: ${e.message}`);
+  }
+}
+
+async function submitDiscord() {
+  const token = getDcToken();
+  const log = 'dc-log';
+  const btn = document.getElementById('dc-submit');
+
+  // メッセージリンクのパース
+  const msgLink = document.getElementById('dc-message-link').value.trim();
+  let channelId = document.getElementById('dc-channel-id').value.trim();
+  let messageId = document.getElementById('dc-message-id').value.trim();
+  const userId  = document.getElementById('dc-userid').value.trim();
+  const reasonId = Number(document.querySelector('#dc-reasons .chip.selected')?.dataset.val ?? 0);
+  const note = document.getElementById('dc-note').value.trim();
+
+  // リンクからパース
+  if (msgLink) {
+    const m = msgLink.match(/channels\/(\d+)\/(\d+)\/(\d+)/);
+    if (m) { channelId = m[2]; messageId = m[3]; }
+  }
+
+  if (!workerUrl) { alert('Worker URLを設定してください'); return; }
+  if (!token) { appendLog(log, 'err', 'エラー: Tokenが未入力です'); return; }
+  if (!channelId && !messageId && !userId) { appendLog(log, 'err', 'エラー: 通報対象を入力してください'); return; }
+
+  btn.disabled = true;
+  clearLog(log);
+  setProgress('dc', 5);
+  appendLog(log, 'info', `通報開始 [${dcTokenType === 'user' ? 'User Token' : 'Bot Token'}]`);
+
+  try {
+    // ── メッセージ情報取得 ──
+    if (channelId && messageId) {
+      setProgress('dc', 25);
+      appendLog(log, 'info', `メッセージ取得中 (ch: ${channelId} / msg: ${messageId})...`);
+      const msgData = await workerPost('/proxy/discord/message', {
+        token, tokenType: dcTokenType, channelId, messageId
+      });
+      if (!msgData.ok) {
+        appendLog(log, 'err', `メッセージ取得失敗: ${msgData.error}`);
+        setProgress('dc', 0); btn.disabled = false; return;
+      }
+      const preview = (msgData.message?.content || '').slice(0, 60) || '(内容なし)';
+      appendLog(log, 'ok', `メッセージ取得: "${preview}"`);
+      appendLog(log, 'info', `送信者: ${msgData.message?.author?.username || '?'}`);
+      setProgress('dc', 50);
+
+      // ── 通報送信 ──
+      if (dcTokenType === 'user') {
+        appendLog(log, 'info', `通報APIを呼び出し中 (reason_id: ${reasonId})...`);
+        const reportData = await workerPost('/proxy/discord/report', {
+          token, tokenType: 'user', channelId, messageId, reasonId, description: note,
+        });
+        setProgress('dc', 95);
+        if (reportData.ok) {
+          setProgress('dc', 100);
+          appendLog(log, 'ok', `✓ 通報送信完了 (User Token / reason_id: ${reasonId})`);
+        } else {
+          appendLog(log, 'err', `通報失敗 (${reportData.status}): ${reportData.error}`);
+          if (reportData.raw) appendLog(log, 'warn', `詳細: ${JSON.stringify(reportData.raw).slice(0,120)}`);
+          setProgress('dc', 0);
+        }
+      } else {
+        setProgress('dc', 100);
+        appendLog(log, 'ok', `✓ メッセージ確認済み`);
+        appendLog(log, 'warn', 'Bot Tokenでは /api/v10/report を直接呼べません');
+        appendLog(log, 'info', '通報エンドポイントには「User Token」モードが必要です');
+      }
+
+    } else if (userId) {
+      // ── ユーザー単体通報 ──
+      setProgress('dc', 30);
+      appendLog(log, 'info', `ユーザー情報取得中 (${userId})...`);
+      const userData = await workerPost('/proxy/discord/user', {
+        token, tokenType: dcTokenType, userId
+      });
+      if (!userData.ok) {
+        appendLog(log, 'err', `ユーザー取得失敗: ${userData.error}`);
+        setProgress('dc', 0); btn.disabled = false; return;
+      }
+      appendLog(log, 'ok', `ユーザー確認: ${userData.user?.username}`);
+      setProgress('dc', 100);
+      appendLog(log, 'info', 'ユーザー単体通報にはメッセージリンクの併用を推奨します');
+    }
+
+  } catch(e) {
+    appendLog(log, 'err', `通信エラー: ${e.message}`);
+    setProgress('dc', 0);
+  }
+
+  btn.disabled = false;
+}
+</script>
+</body>
+</html>
